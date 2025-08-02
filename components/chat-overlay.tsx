@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useConvexAuth } from 'convex/react';
 import { useAuthToken } from "@convex-dev/auth/react";
@@ -34,6 +34,10 @@ export function ChatOverlay() {
     const [showOnboarding, setShowOnboarding] = useState(false);
     const [isOnboardingMode, setIsOnboardingMode] = useState(false);
     const [showProjectModal, setShowProjectModal] = useState(false);
+    const [showTimeline, setShowTimeline] = useState(false);
+    
+    // Chat scroll management
+    const messagesEndRef = useRef<HTMLDivElement>(null);
 
     // Convex mutations and queries  
     const createProject = useMutation(api.projects.create);
@@ -114,6 +118,11 @@ export function ChatOverlay() {
             Authorization: `Bearer ${token}`,
         },
     });
+
+    // Auto-scroll to bottom when messages change
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages, status]);
 
     const handleCreateNewProject = async (projectData: { name: string; description: string; status: string }) => {
         setIsCreatingProject(true);
@@ -251,144 +260,142 @@ export function ChatOverlay() {
     }
 
     return (
-        <div className="h-dvh w-full relative">
-            {/* Project and Thread Selectors */}
-            <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
-                {/* Project Row */}
-                <div className="flex items-center gap-2">
-                    {/* Project Selector */}
-                    <Select
-                        value={currentProjectId}
-                        onValueChange={(value) => setCurrentProjectId(value as Id<"projects">)}
-                    >
-                        <SelectTrigger className="w-[200px] bg-background/80 dark:bg-zinc-900/80 backdrop-blur-lg border-white/10">
-                            <SelectValue placeholder="Select a project..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {allProjects?.map((project) => (
-                                <SelectItem key={project._id} value={project._id}>
-                                    <div className="flex flex-col">
-                                        <span>{project.name}</span>
-                                        <span className="text-xs text-muted-foreground">
-                                            {new Date(project._creationTime).toLocaleDateString('en-US', {
-                                                month: 'short',
-                                                day: 'numeric',
-                                                hour: '2-digit',
-                                                minute: '2-digit'
-                                            })}
-                                        </span>
-                                    </div>
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-
-                    {/* New Project Button */}
-                    <Button
-                        size="icon"
-                        variant="outline"
-                        onClick={() => setShowProjectModal(true)}
-                        disabled={isCreatingProject}
-                        className="bg-background/80 dark:bg-zinc-900/80 backdrop-blur-lg border-white/10"
-                        title="New Project"
-                    >
-                        <Plus className="h-4 w-4" />
-                    </Button>
-                </div>
-
-                {/* Thread Row */}
-                <div className="flex items-center gap-2">
-                    {/* Thread Selector */}
-                    <Select
-                        value={currentThreadId}
-                        onValueChange={(value) => {
-                            setCurrentThreadId(value);
-                        }}
-                    >
-                        <SelectTrigger className="w-[200px] bg-background/80 dark:bg-zinc-900/80 backdrop-blur-lg border-white/10">
-                            <SelectValue placeholder="Select a thread..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {projectThreads?.map((threadMeta) => (
-                                <SelectItem key={threadMeta._id} value={threadMeta.threadId}>
-                                    <div className="flex flex-col">
-                                        <span>
-                                            {threadMeta.title || `Thread ${threadMeta.threadId.slice(-4)}`}
-                                        </span>
-                                        <span className="text-xs text-muted-foreground">
-                                            {new Date(threadMeta._creationTime).toLocaleDateString('en-US', {
-                                                month: 'short',
-                                                day: 'numeric',
-                                                hour: '2-digit',
-                                                minute: '2-digit'
-                                            })}
-                                        </span>
-                                    </div>
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-
-                    {/* New Thread Button */}
-                    <Button
-                        size="icon"
-                        variant="outline"
-                        onClick={handleCreateNewThread}
-                        disabled={isCreatingThread || !currentProjectId}
-                        className="bg-background/80 dark:bg-zinc-900/80 backdrop-blur-lg border-white/10"
-                        title="New Thread"
-                    >
-                        <Plus className="h-3 w-3" />
-                        <span className="text-xs ml-1">T</span>
-                    </Button>
-                </div>
-            </div>
-
-
-            {/* Floating Assistant Message */}
-            <AnimatePresence>
-                {((status === 'submitted' && messages.length > 0 && messages[messages.length - 1].role === 'user') ||
-                    (showAssistantMessage && lastMessage?.role === 'assistant')) && (
-                        <motion.div
-                            key={lastMessage?.id || 'thinking'}
-                            initial={{ opacity: 0, y: -20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -20, transition: { duration: 0.3 } }}
-                            transition={{ duration: 0.5, ease: 'easeOut' }}
-                            className="absolute left-0 right-0 p-4 flex justify-center z-10"
-                        >
-                            <div className="max-w-2xl w-full bg-zinc-900/80 backdrop-blur-lg border border-zinc-700 rounded-lg shadow-lg max-h-80 overflow-y-auto">
-                                {status === 'submitted' && messages.length > 0 && messages[messages.length - 1].role === 'user' ? (
-                                    <ThinkingMessage />
-                                ) : lastMessage && (
-                                    <Message
-                                        message={lastMessage}
-                                        isLoading={status === 'streaming'}
-                                        isLatestMessage={true}
-                                    />
-                                )}
+        <div className="h-dvh w-full flex bg-black text-white overflow-hidden">
+            {/* Left Chat Sidebar */}
+            <div className="w-80 min-w-80 flex flex-col bg-zinc-900 border-r border-zinc-700 md:w-80 sm:w-72 max-sm:w-full max-sm:absolute max-sm:z-30 max-sm:inset-y-0 max-sm:left-0 max-sm:shadow-xl max-sm:bg-zinc-900">
+                {/* Chat Header */}
+                <div className="p-4 border-b border-zinc-700 bg-zinc-800/50">
+                    <div className="flex flex-col gap-3">
+                        {/* Project Selection */}
+                        <div className="flex flex-col gap-1">
+                            <span className="text-xs text-zinc-400 font-medium">Project</span>
+                            <div className="flex items-center gap-2">
+                                <Select
+                                    value={currentProjectId || ""}
+                                    onValueChange={(value) => {
+                                        if (value === "new") {
+                                            setShowProjectModal(true);
+                                        } else {
+                                            setCurrentProjectId(value as Id<"projects">);
+                                            setCurrentThreadId(undefined);
+                                        }
+                                    }}
+                                >
+                                    <SelectTrigger className="flex-1 bg-zinc-800 border-zinc-600 text-white text-sm">
+                                        <SelectValue placeholder="Select project..." />
+                                    </SelectTrigger>
+                                    <SelectContent className="bg-zinc-800 border-zinc-600">
+                                        {allProjects?.map((project) => (
+                                            <SelectItem
+                                                key={project._id}
+                                                value={project._id}
+                                                className="text-white hover:bg-zinc-700"
+                                            >
+                                                {project.name}
+                                            </SelectItem>
+                                        ))}
+                                        <SelectItem
+                                            value="new"
+                                            className="text-emerald-400 hover:bg-zinc-700"
+                                        >
+                                            + Create New Project
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setShowProjectModal(true)}
+                                    disabled={isCreatingProject}
+                                    className="px-2 bg-zinc-800 border-zinc-600 text-white hover:bg-zinc-700"
+                                    title="New Project"
+                                >
+                                    <Plus className="h-3 w-3" />
+                                </Button>
                             </div>
-                        </motion.div>
-                    )}
-            </AnimatePresence>
+                        </div>
 
-            {/* Editor Graph Background */}
-            <EditorGraph
-                threadId={currentThreadId}
-                projectId={currentProjectId}
-                onNodeSelect={handleNodeSelect}
-                highlightedNodes={highlightedNodes}
-                selectedNode={selectedNode}
-            />
+                        {/* Thread Selection */}
+                        {currentProjectId && (
+                            <div className="flex flex-col gap-1">
+                                <span className="text-xs text-zinc-400 font-medium">Thread</span>
+                                <div className="flex items-center gap-2">
+                                    <Select
+                                        value={currentThreadId || ""}
+                                        onValueChange={(value) => {
+                                            if (value === "new") {
+                                                handleCreateNewThread();
+                                            } else {
+                                                setCurrentThreadId(value);
+                                            }
+                                        }}
+                                    >
+                                        <SelectTrigger className="flex-1 bg-zinc-800 border-zinc-600 text-white text-sm">
+                                            <SelectValue placeholder="Select thread..." />
+                                        </SelectTrigger>
+                                        <SelectContent className="bg-zinc-800 border-zinc-600">
+                                            {projectThreads?.map((threadMeta) => (
+                                                <SelectItem
+                                                    key={threadMeta._id}
+                                                    value={threadMeta.threadId}
+                                                    className="text-white hover:bg-zinc-700"
+                                                >
+                                                    {threadMeta.title || `Thread ${threadMeta.threadId.slice(-4)}`}
+                                                </SelectItem>
+                                            ))}
+                                            <SelectItem
+                                                value="new"
+                                                className="text-emerald-400 hover:bg-zinc-700"
+                                            >
+                                                + New Thread
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={handleCreateNewThread}
+                                        disabled={isCreatingThread || !currentProjectId}
+                                        className="px-2 bg-zinc-800 border-zinc-600 text-white hover:bg-zinc-700"
+                                        title="New Thread"
+                                    >
+                                        <Plus className="h-3 w-3" />
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
 
-            {/* Floating Chat Input */}
-            <motion.div
-                initial={{ opacity: 0, y: 50 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-                className="absolute bottom-0 left-0 right-0 p-4"
-            >
-                <div className="mx-auto max-w-2xl w-full">
+                {/* Chat Messages */}
+                <div className="flex-1 overflow-y-auto">
+                    <div className="p-2">
+                        {messages.length === 0 ? (
+                            <div className="flex items-center justify-center h-32 text-zinc-500 text-sm">
+                                Start a conversation...
+                            </div>
+                        ) : (
+                            <div className="space-y-1">
+                                {messages.map((message) => (
+                                    <Message
+                                        key={message.id}
+                                        message={message}
+                                        isLoading={false}
+                                        isLatestMessage={false}
+                                    />
+                                ))}
+                                {/* Show thinking message for latest user message */}
+                                {status === 'submitted' && messages.length > 0 && messages[messages.length - 1].role === 'user' && (
+                                    <ThinkingMessage />
+                                )}
+                                <div ref={messagesEndRef} />
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Chat Input */}
+                <div className="p-4 border-t border-zinc-700">
                     <MultimodalInput
                         chatId={currentThreadId!}
                         projectId={currentProjectId!}
@@ -405,7 +412,21 @@ export function ChatOverlay() {
                         selectedVisibilityType="private"
                     />
                 </div>
-            </motion.div>
+            </div>
+
+            {/* Right Canvas Area */}
+            <div className="flex-1 relative max-sm:w-full">
+                {/* Editor Graph */}
+                <EditorGraph
+                    threadId={currentThreadId}
+                    projectId={currentProjectId}
+                    onNodeSelect={handleNodeSelect}
+                    highlightedNodes={highlightedNodes}
+                    selectedNode={selectedNode}
+                    showTimeline={showTimeline}
+                    setShowTimeline={setShowTimeline}
+                />
+            </div>
 
             {/* Project Creation Modal */}
             <ProjectCreationModal

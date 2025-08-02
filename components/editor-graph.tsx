@@ -42,13 +42,14 @@ interface EditorGraphProps {
     onNodeSelect?: (nodeId: string, nodeData: any) => void;
     highlightedNodes?: Set<string>;
     selectedNode?: string | null;
+    showTimeline?: boolean;
+    setShowTimeline?: (show: boolean) => void;
 }
 
-function EditorGraphFlow({ threadId, projectId, onNodeSelect, highlightedNodes, selectedNode }: EditorGraphProps) {
+function EditorGraphFlow({ threadId, projectId, onNodeSelect, highlightedNodes, selectedNode, showTimeline = false, setShowTimeline }: EditorGraphProps) {
     const { fitView } = useReactFlow();
     const initialized = useNodesInitialized();
     const [hoveredNode, setHoveredNode] = useState<string | null>(null);
-    const [showTimeline, setShowTimeline] = useState(false);
     const [showUpload, setShowUpload] = useState(false);
     const [showAssetLibrary, setShowAssetLibrary] = useState(false);
 
@@ -516,7 +517,7 @@ function EditorGraphFlow({ threadId, projectId, onNodeSelect, highlightedNodes, 
                         <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setShowTimeline(!showTimeline)}
+                            onClick={() => setShowTimeline?.(!showTimeline)}
                             className="bg-zinc-900/80 border-zinc-700 text-white"
                         >
                             {showTimeline ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
