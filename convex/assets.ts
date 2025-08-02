@@ -3,11 +3,6 @@ import { v } from "convex/values";
 import { vAsset } from "./validators";
 import { api } from "./_generated/api";
 import { r2 } from "./upload";
-import { videoEditingAgent } from "./agents";
-import { model } from "../lib/ai/models";
-import { convertAttachmentsToContent } from "./chat";
-import OpenAI from "openai";
-import { generateText } from "ai";
 
 // Create a new asset (decoupled from node creation)
 export const create = mutation({
@@ -96,14 +91,16 @@ export const update = mutation({
             })),
             transcription: v.optional(v.object({
                 srt: v.string(),              // Full SRT format content
-                rawTranscription: v.any(),    // Raw Whisper API response
-                duration: v.number(),         // Audio duration from Whisper
+                rawTranscription: v.any(),    // Raw API response
+                duration: v.number(),         // Audio duration
                 transcribedAt: v.number(),    // Timestamp when transcribed
-                model: v.string(),           // "whisper-1"
+                model: v.string(),           // "whisper-1" or "memories.ai"
             })),
             // Video splitting metadata
             trimStart: v.optional(v.number()), // Start time for trimmed segments (seconds)
             trimEnd: v.optional(v.number()),   // End time for trimmed segments (seconds)
+            // memories.ai integration
+            memoriesAiId: v.optional(v.string()), // memories.ai asset ID for future reference
         })),
     },
     handler: async (ctx, args) => {
@@ -214,9 +211,7 @@ function formatSRTTime(seconds: number): string {
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')},${milliseconds.toString().padStart(3, '0')}`;
 }
 
-const openai = new OpenAI();
-
-// Analyze uploaded asset content using Gemini and transcribe videos using Whisper
+// Analyze uploaded asset content using memories.ai
 export const analyzeAsset = internalAction({
     args: {
         assetId: v.id("assets"),
@@ -233,143 +228,118 @@ export const analyzeAsset = internalAction({
                 return;
             }
 
-            console.log(`Analyzing ${asset.type}: ${asset.name}`);
+            console.log(`Analyzing ${asset.type}: ${asset.name} with memories.ai`);
 
-            // Run visual analysis and transcription in parallel for videos
-            const tasks = [];
-
-            // Visual analysis task
-            const prompt = asset.type === "image"
-                ? `Analyze this image and provide a QUICK SUMMARY (2-3 sentences) and DETAILED SUMMARY describing visual elements, composition, subjects, lighting, mood, and any notable features.`
-                : `Analyze this video and provide a QUICK SUMMARY (2-3 sentences) and DETAILED SUMMARY with timestamps describing scenes, actions, visual elements, and key moments.`;
-
-            const analysisTask = generateText({
-                model,
-                messages: [{
-                    role: "user",
-                    content: convertAttachmentsToContent([{
-                        contentType: asset.metadata?.mimeType,
-                        url: asset.url,
-                    }], prompt)
-                }],
-            });
-            tasks.push(analysisTask);
-
-            // Transcription task for videos only
-            let transcriptionTask: Promise<any> | null = null;
-            if (asset.type === "video") {
-                console.log(`Transcribing video: ${asset.name}`);
-                transcriptionTask = (async () => {
-                    try {
-                        console.log(`Fetching video file from: ${asset.url}`);
-                        const response = await fetch(asset.url);
-
-                        if (!response.ok) {
-                            throw new Error(`Failed to fetch video: ${response.status} ${response.statusText}`);
-                        }
-
-                        const blob = await response.blob();
-                        console.log(`Video blob size: ${blob.size} bytes, type: ${blob.type}`);
-
-                        if (blob.size === 0) {
-                            throw new Error("Video file is empty");
-                        }
-
-                        // Create a proper File object for OpenAI API
-                        const file = new File([blob], asset.name, {
-                            type: blob.type || asset.metadata?.mimeType || 'video/mp4'
-                        });
-
-                        console.log(`Created file object: ${file.name}, size: ${file.size}, type: ${file.type}`);
-
-                        return await openai.audio.transcriptions.create({
-                            file: file as any,
-                            model: "whisper-1",
-                            response_format: "verbose_json",
-                            timestamp_granularities: ["word"],
-                        });
-                    } catch (error) {
-                        console.error(`Transcription setup failed for ${asset.name}:`, error);
-                        throw error;
-                    }
-                })();
-                tasks.push(transcriptionTask);
+            const memoriesApiKey = process.env.MEMORIES_AI_API_KEY;
+            if (!memoriesApiKey) {
+                throw new Error("MEMORIES_AI_API_KEY environment variable not set");
             }
 
-            // Wait for all tasks to complete
-            const results = await Promise.allSettled(tasks);
-
-            // Process visual analysis result
-            const analysisResult = results[0];
-            let analysisData = null;
-            if (analysisResult.status === "fulfilled") {
-                const result = analysisResult.value;
-                console.log(`Visual analysis completed for ${asset.name}`);
-
-                if (result && result.text) {
-                    analysisData = {
-                        quickSummary: result.text.substring(0, 200),
-                        detailedSummary: result.text,
-                        analyzedAt: Date.now(),
-                        analysisModel: "gemini-2.5-pro",
-                    };
-                    console.log(`Analysis data created: ${analysisData.quickSummary}`);
-                } else {
-                    console.error("Visual analysis result missing text:", result);
+            try {
+                // Upload the asset to memories.ai
+                console.log(`Uploading ${asset.type} to memories.ai: ${asset.url}`);
+                
+                // Fetch the file from the URL
+                const response = await fetch(asset.url);
+                if (!response.ok) {
+                    throw new Error(`Failed to fetch ${asset.type}: ${response.status} ${response.statusText}`);
                 }
-            } else {
-                console.error("Visual analysis failed:", analysisResult.reason);
-            }
 
-            // Process transcription result for videos
-            let transcriptionData = null;
-            if (asset.type === "video" && transcriptionTask && results[1]) {
-                const transcriptionResult = results[1];
-                if (transcriptionResult.status === "fulfilled") {
-                    const transcription = transcriptionResult.value;
-                    console.log(`Transcription completed for ${asset.name}:`, {
-                        duration: transcription.duration,
-                        wordCount: transcription.words?.length || 0,
-                        hasWords: !!transcription.words
-                    });
+                const blob = await response.blob();
+                console.log(`${asset.type} blob size: ${blob.size} bytes, type: ${blob.type}`);
 
-                    const srt = convertToSRT(transcription.words || []);
+                if (blob.size === 0) {
+                    throw new Error(`${asset.type} file is empty`);
+                }
+
+                // Create form data for upload
+                const formData = new FormData();
+                const file = new File([blob], asset.name, {
+                    type: blob.type || asset.metadata?.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg')
+                });
+                formData.append('file', file);
+
+                // Upload to memories.ai
+                const uploadResponse = await fetch('https://api.memories.ai/serve/api/video/upload', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': memoriesApiKey,
+                    },
+                    body: formData,
+                });
+
+                if (!uploadResponse.ok) {
+                    const errorText = await uploadResponse.text();
+                    throw new Error(`memories.ai upload failed: ${uploadResponse.status} - ${errorText}`);
+                }
+
+                const memoriesResult = await uploadResponse.json();
+                console.log(`memories.ai upload response:`, memoriesResult);
+
+                // Extract analysis data from memories.ai response
+                let analysisData = null;
+                let transcriptionData = null;
+
+                // Process memories.ai response (adjust based on actual API response structure)
+                if (memoriesResult.analysis || memoriesResult.description) {
+                    const analysisText = memoriesResult.analysis || memoriesResult.description || '';
+                    analysisData = {
+                        quickSummary: analysisText.substring(0, 200),
+                        detailedSummary: analysisText,
+                        analyzedAt: Date.now(),
+                        analysisModel: "memories.ai",
+                    };
+                    console.log(`Analysis data created from memories.ai: ${analysisData.quickSummary}`);
+                }
+
+                // Check if memories.ai provides transcription for videos
+                if (asset.type === "video" && memoriesResult.transcription) {
+                    const transcription = memoriesResult.transcription;
+                    console.log(`Transcription received from memories.ai for ${asset.name}`);
+
+                    // Convert memories.ai transcription format to SRT if needed
+                    const srt = transcription.srt || (transcription.words ? convertToSRT(transcription.words) : '');
+                    
                     transcriptionData = {
                         srt,
                         rawTranscription: transcription,
-                        duration: transcription.duration,
+                        duration: transcription.duration || 0,
                         transcribedAt: Date.now(),
-                        model: "whisper-1",
+                        model: "memories.ai",
                     };
-                    console.log(`Successfully created transcription data for ${asset.name} (${transcription.duration}s)`);
-                } else {
-                    console.error(`Transcription failed for ${asset.name}:`, transcriptionResult.reason);
-                    // Continue processing even if transcription fails - we can still save visual analysis
+                    console.log(`Successfully created transcription data for ${asset.name}`);
                 }
-            }
 
-            // Update asset with analysis and transcription
-            const currentMetadata = asset.metadata || {};
-            const updatedMetadata = {
-                ...currentMetadata,
-                ...(analysisData && { analysis: analysisData }),
-                ...(transcriptionData && { transcription: transcriptionData }),
-            };
+                // Store memories.ai ID if provided for future reference
+                const memoriesId = memoriesResult.id || memoriesResult.video_id || memoriesResult.asset_id;
 
-            // Only update if we have new data to add
-            if (analysisData || transcriptionData) {
-                await ctx.runMutation(api.assets.update, {
-                    id: args.assetId,
-                    metadata: updatedMetadata
-                });
+                // Update asset with analysis and transcription
+                const currentMetadata = asset.metadata || {};
+                const updatedMetadata = {
+                    ...currentMetadata,
+                    ...(analysisData && { analysis: analysisData }),
+                    ...(transcriptionData && { transcription: transcriptionData }),
+                    ...(memoriesId && { memoriesAiId: memoriesId }),
+                };
 
-                const completedTasks = [];
-                if (analysisData) completedTasks.push("visual analysis");
-                if (transcriptionData) completedTasks.push("transcription");
+                // Only update if we have new data to add
+                if (analysisData || transcriptionData || memoriesId) {
+                    await ctx.runMutation(api.assets.update, {
+                        id: args.assetId,
+                        metadata: updatedMetadata
+                    });
 
-                console.log(`Successfully completed ${completedTasks.join(" and ")} for ${asset.type}: ${asset.name}`);
-            } else {
-                console.warn(`No analysis data generated for ${asset.type}: ${asset.name} - asset not updated`);
+                    const completedTasks = [];
+                    if (analysisData) completedTasks.push("visual analysis");
+                    if (transcriptionData) completedTasks.push("transcription");
+
+                    console.log(`Successfully completed ${completedTasks.join(" and ")} for ${asset.type}: ${asset.name} using memories.ai`);
+                } else {
+                    console.warn(`No analysis data generated from memories.ai for ${asset.type}: ${asset.name}`);
+                }
+            } catch (error) {
+                console.error(`memories.ai analysis failed for ${asset.name}:`, error);
+                throw error;
             }
         } catch (error) {
             console.error("Failed to analyze asset:", error);

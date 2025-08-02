@@ -43,14 +43,16 @@ export const vAsset = v.object({
         })),
         transcription: v.optional(v.object({
             srt: v.string(),              // Full SRT format content
-            rawTranscription: v.any(),    // Raw Whisper API response
-            duration: v.number(),         // Audio duration from Whisper
+            rawTranscription: v.any(),    // Raw API response
+            duration: v.number(),         // Audio duration
             transcribedAt: v.number(),    // Timestamp when transcribed
-            model: v.string(),           // "whisper-1"
+            model: v.string(),           // "whisper-1" or "memories.ai"
         })),
         // Video splitting metadata
         trimStart: v.optional(v.number()), // Start time for trimmed segments (seconds)
         trimEnd: v.optional(v.number()),   // End time for trimmed segments (seconds)
+        // memories.ai integration
+        memoriesAiId: v.optional(v.string()), // memories.ai asset ID for future reference
     })),
 })
 
