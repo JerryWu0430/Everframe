@@ -23,6 +23,7 @@ export function AssetDetailsPanel({ isOpen, onClose, assetId }: AssetDetailsPane
     const assetData = useQuery(api.assets.get, { id: assetId });
 
     const isVideo = assetData?.type === 'video';
+    const isAudio = assetData?.type === 'audio';
     const hasAnalysis = assetData?.analyzed || assetData?.metadata?.analysis?.analyzedAt;
     const hasVideoTranscriptions = assetData?.videoTranscriptions && assetData.videoTranscriptions.length > 0;
     const hasAudioTranscriptions = assetData?.audioTranscriptions && assetData.audioTranscriptions.length > 0;
@@ -134,6 +135,8 @@ export function AssetDetailsPanel({ isOpen, onClose, assetId }: AssetDetailsPane
                         <div className="flex items-center gap-3">
                             {isVideo ? (
                                 <Video className="h-6 w-6 text-blue-400" />
+                            ) : isAudio ? (
+                                <AudioLines className="h-6 w-6 text-green-400" />
                             ) : (
                                 <Image className="h-6 w-6 text-purple-400" />
                             )}
@@ -172,7 +175,7 @@ export function AssetDetailsPanel({ isOpen, onClose, assetId }: AssetDetailsPane
                                 <h3 className="text-lg font-medium text-zinc-100">Preview</h3>
                                 <div className={cn(
                                     "rounded-lg overflow-hidden",
-                                    isVideo ? 'bg-black' : 'bg-zinc-800'
+                                    isVideo ? 'bg-black' : isAudio ? 'bg-zinc-900' : 'bg-zinc-800'
                                 )}>
                                     {isVideo ? (
                                         <video
@@ -182,6 +185,16 @@ export function AssetDetailsPanel({ isOpen, onClose, assetId }: AssetDetailsPane
                                             className="w-full max-h-[500px] object-contain"
                                             preload="metadata"
                                         />
+                                    ) : isAudio ? (
+                                        <div className="p-8 flex flex-col items-center gap-4">
+                                            <AudioLines className="h-16 w-16 text-green-400" />
+                                            <audio
+                                                src={assetData!.url}
+                                                controls
+                                                className="w-full max-w-md"
+                                                preload="metadata"
+                                            />
+                                        </div>
                                     ) : (
                                         <img
                                             src={assetData!.url}
@@ -308,8 +321,8 @@ export function AssetDetailsPanel({ isOpen, onClose, assetId }: AssetDetailsPane
                                         </div>
                                     </div>
 
-                                    {/* Transcriptions for Videos */}
-                                    {isVideo && (hasVideoTranscriptions || hasAudioTranscriptions) && (
+                                    {/* Transcriptions for Videos and Audio */}
+                                    {(isVideo || isAudio) && (hasVideoTranscriptions || hasAudioTranscriptions) && (
                                         <div className="space-y-3">
                                             <div className="flex items-center gap-4 border-b border-zinc-700">
                                                 <button
@@ -378,6 +391,27 @@ export function AssetDetailsPanel({ isOpen, onClose, assetId }: AssetDetailsPane
                                                 </div>
                                                 <div className="text-zinc-400 mt-1">
                                                     {(isAnalyzing || isAnalysisInProgress) ? 'AI is processing video content and audio...' : 'Will be transcribed when you click "Analyze"'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                    
+                                    {/* Audio Transcription for standalone audio files */}
+                                    {isAudio && hasAudioTranscriptions && (
+                                        <div className="flex items-start gap-3 p-3 bg-zinc-800/50 rounded-lg border border-zinc-700">
+                                            <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
+                                            <div className="flex-1">
+                                                <div className="font-medium text-zinc-100">
+                                                    Audio Transcription
+                                                </div>
+                                                <div className="mt-2 bg-zinc-900 rounded-lg p-3 max-h-48 overflow-y-auto">
+                                                    <div className="space-y-2">
+                                                        {assetData!.audioTranscriptions!.map((transcript, index) => (
+                                                            <span key={index} className="text-sm text-zinc-300">
+                                                                {transcript.content}{' '}
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
