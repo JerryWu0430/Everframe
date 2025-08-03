@@ -25,6 +25,23 @@ export const vAsset = v.object({
     url: v.string(), // R2 URL
     key: v.string(), // R2 key for file identification
     description: v.optional(v.string()), // User-provided description for better AI context
+    // Analysis status
+    analyzed: v.optional(v.boolean()), // Whether memories.ai analysis is complete
+    // memories.ai integration
+    memoriesAiVideoNo: v.optional(v.string()), // memories.ai video number
+    // Separate transcription fields (stored outside metadata to avoid large JSON issues)
+    videoTranscriptions: v.optional(v.array(v.object({
+        index: v.number(),
+        content: v.string(),
+        startTime: v.string(),
+        endTime: v.string(),
+    }))),
+    audioTranscriptions: v.optional(v.array(v.object({
+        index: v.number(),
+        content: v.string(),
+        startTime: v.string(),
+        endTime: v.string(),
+    }))),
     metadata: v.optional(v.object({
         duration: v.optional(v.number()),
         width: v.optional(v.number()),
@@ -51,8 +68,6 @@ export const vAsset = v.object({
         // Video splitting metadata
         trimStart: v.optional(v.number()), // Start time for trimmed segments (seconds)
         trimEnd: v.optional(v.number()),   // End time for trimmed segments (seconds)
-        // memories.ai integration
-        memoriesAiId: v.optional(v.string()), // memories.ai asset ID for future reference
     })),
 })
 

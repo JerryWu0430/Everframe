@@ -1709,6 +1709,315 @@ export const splitVideoAsset = ({
 /**
  * Reorder timeline assets to change the sequence and flow of the video
  */
+// === CANVAS VISUALIZATION TOOLS ===
+
+/**
+ * Highlight specific nodes in the editor canvas for visual emphasis
+ */
+export const highlightNodes = ({
+    ctx,
+    projectId,
+}: ToolCtx) => tool({
+    description: `Highlight specific nodes in the video editor canvas to draw attention to them. This helps users focus on relevant nodes during explanations or when discussing specific parts of their project.
+
+    Use this when:
+    - Explaining which nodes are being discussed or modified
+    - Drawing attention to specific assets or scenes
+    - Showing the user where changes will be made
+    - Highlighting results of operations (e.g., newly created nodes)
+    - Guiding the user through their project structure
+
+    The highlighting is temporary and helps with visual communication. Multiple nodes can be highlighted at once to show relationships or groups.`,
+
+    parameters: z.object({
+        nodeIds: z.array(z.string()).describe("Array of node IDs to highlight"),
+        duration: z.number().min(1).max(30).optional().describe("How long to keep the highlight active in seconds (1-30, default 5)"),
+        color: z.enum(["yellow", "blue", "green", "red", "purple"]).optional().describe("Highlight color (default 'yellow')"),
+    }),
+    execute: async (args): Promise<{ success: boolean; message: string; highlightedNodes: string[] }> => {
+        try {
+            // Validate that all nodes exist and belong to the project
+            const validNodeIds: string[] = [];
+            const invalidNodeIds: string[] = [];
+
+            for (const nodeId of args.nodeIds) {
+                const node = await ctx.runQuery(api.nodes.get, { id: nodeId as Id<"nodes"> });
+                if (node && node.projectId === projectId) {
+                    validNodeIds.push(nodeId);
+                } else {
+                    invalidNodeIds.push(nodeId);
+                }
+            }
+
+            if (validNodeIds.length === 0) {
+                return {
+                    success: false,
+                    message: "No valid nodes found to highlight. Please check the node IDs.",
+                    highlightedNodes: [],
+                };
+            }
+
+            // Return the valid nodes to be highlighted
+            // The actual highlighting will be handled by the frontend
+            const nodeDescriptions = await Promise.all(
+                validNodeIds.map(async (nodeId) => {
+                    const node = await ctx.runQuery(api.nodes.get, { id: nodeId as Id<"nodes"> });
+                    const title = node?.data?.title || node?.data?.name || `${node?.type} node`;
+                    return title;
+                })
+            );
+
+            let message = `🔆 Highlighting ${validNodeIds.length} node(s): ${nodeDescriptions.join(", ")}`;
+            if (invalidNodeIds.length > 0) {
+                message += `\n⚠️ ${invalidNodeIds.length} invalid node ID(s) were skipped.`;
+            }
+
+            // Return with both field names for compatibility
+            return {
+                success: true,
+                message,
+                highlightedNodes: validNodeIds,
+                nodeIds: validNodeIds, // Also include nodeIds for frontend compatibility
+            };
+        } catch (error) {
+            console.error('Error highlighting nodes:', error);
+            return {
+                success: false,
+                message: `Failed to highlight nodes: ${error instanceof Error ? error.message : 'Unknown error'}`,
+                highlightedNodes: [],
+            };
+        }
+    },
+});
+
+/**
+ * Update positions of multiple nodes to organize the canvas layout
+ */
+export const updateNodePositions = ({
+    ctx,
+    projectId,
+}: ToolCtx) => tool({
+    description: `Update the positions of multiple nodes on the canvas to organize and improve the visual layout. This helps create cleaner, more organized project structures.
+
+    Use this when:
+    - Organizing nodes into logical groups or sequences
+    - Creating visual hierarchies (e.g., inputs on left, outputs on right)
+    - Aligning nodes for better readability
+    - Spacing out crowded areas of the canvas
+    - Arranging nodes after bulk operations
+
+    POSITIONING GUIDELINES:
+    - Canvas coordinates start at (0,0) in the top-left
+    - Typical node spacing: 300-400 pixels horizontally, 200-300 vertically
+    - Common layouts: left-to-right flow, top-to-bottom hierarchy, grid arrangement
+    - Keep related nodes close together (within 500 pixels)
+    - Leave space for connections to be clearly visible
+
+    LAYOUT PATTERNS:
+    - Linear flow: x increases by 400 for each step (y constant)
+    - Grid: x cycles through positions, y increases every N nodes
+    - Radial: nodes arranged in circle around central point
+    - Hierarchical: tree-like structure with parent above children`,
+
+    parameters: z.object({
+        nodePositions: z.array(z.object({
+            nodeId: z.string().describe("ID of the node to reposition"),
+            position: z.object({
+                x: z.number().describe("X coordinate (pixels from left edge)"),
+                y: z.number().describe("Y coordinate (pixels from top edge)"),
+            }).describe("New position for the node"),
+        })).describe("Array of nodes with their new positions"),
+        animationDuration: z.number().min(0).max(2).optional().describe("Animation duration in seconds (0-2, default 0.5). Use 0 for instant positioning."),
+        layoutPattern: z.enum(["manual", "linear", "grid", "radial", "hierarchical"]).optional().describe("Layout pattern hint for the operation (default 'manual')"),
+    }),
+    execute: async (args): Promise<{ success: boolean; message: string; updatedNodes: number; failedNodes?: string[] }> => {
+        try {
+            // Validate and update each node
+            const updatedNodes: string[] = [];
+            const failedNodes: string[] = [];
+
+            for (const nodeUpdate of args.nodePositions) {
+                try {
+                    // Validate node exists and belongs to project
+                    const node = await ctx.runQuery(api.nodes.get, { id: nodeUpdate.nodeId as Id<"nodes"> });
+                    if (!node) {
+                        failedNodes.push(`${nodeUpdate.nodeId} (not found)`);
+                        continue;
+                    }
+                    if (node.projectId !== projectId) {
+                        failedNodes.push(`${nodeUpdate.nodeId} (wrong project)`);
+                        continue;
+                    }
+
+                    // Update the node position
+                    await ctx.runMutation(api.nodes.updatePosition, {
+                        id: nodeUpdate.nodeId as Id<"nodes">,
+                        position: nodeUpdate.position,
+                    });
+
+                    updatedNodes.push(nodeUpdate.nodeId);
+                } catch (error) {
+                    console.error(`Failed to update node ${nodeUpdate.nodeId}:`, error);
+                    failedNodes.push(`${nodeUpdate.nodeId} (update failed)`);
+                }
+            }
+
+            if (updatedNodes.length === 0) {
+                return {
+                    success: false,
+                    message: "No nodes were successfully updated. Please check the node IDs.",
+                    updatedNodes: 0,
+                    failedNodes,
+                };
+            }
+
+            // Build success message
+            let message = `📍 Successfully repositioned ${updatedNodes.length} node(s)`;
+            if (args.layoutPattern && args.layoutPattern !== "manual") {
+                message += ` using ${args.layoutPattern} layout`;
+            }
+            message += ".";
+
+            if (failedNodes.length > 0) {
+                message += `\n⚠️ Failed to update ${failedNodes.length} node(s): ${failedNodes.join(", ")}`;
+            }
+
+            return {
+                success: true,
+                message,
+                updatedNodes: updatedNodes.length,
+                failedNodes: failedNodes.length > 0 ? failedNodes : undefined,
+            };
+
+        } catch (error) {
+            console.error('Error updating node positions:', error);
+            return {
+                success: false,
+                message: `Failed to update node positions: ${error instanceof Error ? error.message : 'Unknown error'}`,
+                updatedNodes: 0,
+            };
+        }
+    },
+});
+
+/**
+ * Create sticky notes on the canvas for annotations and reminders
+ */
+export const createStickyNote = ({
+    ctx,
+    projectId,
+}: ToolCtx) => tool({
+    description: `Create sticky notes on the canvas to add annotations, reminders, or explanations. Sticky notes help document the creative process and communicate ideas.
+
+    Use this when:
+    - Adding explanations or context to specific areas of the project
+    - Leaving reminders or TODO items for later
+    - Annotating nodes with additional information
+    - Communicating ideas or feedback visually
+    - Creating a visual guide through the project
+    - Documenting creative decisions or rationale
+
+    STICKY NOTE FEATURES:
+    - Customizable colors for different categories or priorities
+    - Flexible positioning anywhere on the canvas
+    - Support for rich text content (markdown formatting)
+    - Can be placed near related nodes for context
+    - Persist with the project for future reference
+
+    COLOR CODING SUGGESTIONS:
+    - Yellow: General notes, ideas, observations
+    - Blue: Technical notes, implementation details
+    - Green: Completed items, successes, approvals
+    - Red: Warnings, issues, urgent items
+    - Purple: Creative ideas, inspiration, concepts
+    - Orange: Questions, feedback requests, discussions`,
+
+    parameters: z.object({
+        content: z.string().describe("The text content of the sticky note. Supports markdown for formatting."),
+        position: z.object({
+            x: z.number().describe("X coordinate on the canvas (pixels from left edge)"),
+            y: z.number().describe("Y coordinate on the canvas (pixels from top edge)"),
+        }).optional().describe("Position where the sticky note should appear. If not provided, will auto-position or use nearNodeId"),
+        color: z.enum(["yellow", "blue", "green", "red", "purple", "orange"]).optional().describe("Background color of the sticky note (default 'yellow')"),
+        title: z.string().optional().describe("Optional title for the sticky note (displayed in bold at the top)"),
+        width: z.number().min(150).max(500).optional().describe("Width of the sticky note in pixels (150-500, default 250)"),
+        height: z.number().min(100).max(400).optional().describe("Height of the sticky note in pixels (100-400, default 200)"),
+        nearNodeId: z.string().optional().describe("ID of a node to place this note near (will offset position relative to the node)"),
+    }),
+    execute: async (args): Promise<{ success: boolean; message: string; noteId?: string }> => {
+        try {
+            // Get existing sticky notes to calculate offset for auto-positioning
+            const existingNodes = await ctx.runQuery(api.nodes.listByProject, { projectId });
+            const existingStickyNotes = existingNodes.filter(n => n.type === 'stickyNote');
+            
+            // If nearNodeId is provided, adjust position relative to that node
+            let finalPosition = args.position;
+            let nearNodeTitle: string | undefined;
+            
+            if (args.nearNodeId) {
+                const node = await ctx.runQuery(api.nodes.get, { id: args.nearNodeId as Id<"nodes"> });
+                if (node && node.projectId === projectId) {
+                    // Place the sticky note to the right of the node with some offset
+                    finalPosition = {
+                        x: node.position.x + 320, // Assuming average node width of ~280px + 40px gap
+                        y: node.position.y - 50,  // Slightly above the node
+                    };
+                    nearNodeTitle = node.data?.title || node.data?.name || `${node.type} node`;
+                }
+            } else if (!args.position) {
+                // If no position provided, auto-position based on existing sticky notes
+                const noteIndex = existingStickyNotes.length;
+                finalPosition = {
+                    x: 100 + ((noteIndex % 4) * 280), // 4 notes per row, 280px apart
+                    y: 100 + (Math.floor(noteIndex / 4) * 250), // New row every 4 notes
+                };
+            }
+
+            // Create the sticky note as a special type of node
+            const noteData = {
+                content: args.content,
+                color: args.color || "yellow",
+                title: args.title,
+                width: args.width || 250,
+                height: args.height || 200,
+                createdAt: new Date().toISOString(),
+                type: "sticky_note" as const,
+            };
+
+            // Create a node with type 'stickyNote'
+            const noteId = await ctx.runMutation(api.nodes.create, {
+                projectId,
+                type: "stickyNote" as any, // We'll need to add this node type
+                position: finalPosition,
+                data: noteData,
+            });
+
+            let message = `📝 Created ${args.color || 'yellow'} sticky note`;
+            if (args.title) {
+                message += ` "${args.title}"`;
+            }
+            if (nearNodeTitle) {
+                message += ` near "${nearNodeTitle}"`;
+            } else {
+                message += ` at position (${finalPosition.x}, ${finalPosition.y})`;
+            }
+
+            return {
+                success: true,
+                message,
+                noteId,
+            };
+
+        } catch (error) {
+            console.error('Error creating sticky note:', error);
+            return {
+                success: false,
+                message: `Failed to create sticky note: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            };
+        }
+    },
+});
+
 export const reorderTimelineAssets = ({
     ctx,
     projectId,
