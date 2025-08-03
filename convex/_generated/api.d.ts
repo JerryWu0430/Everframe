@@ -20,12 +20,14 @@ import type * as embeddings from "../embeddings.js";
 import type * as http from "../http.js";
 import type * as nodes from "../nodes.js";
 import type * as projects from "../projects.js";
+import type * as quests from "../quests.js";
 import type * as staticAssets from "../staticAssets.js";
 import type * as threadMetadata from "../threadMetadata.js";
 import type * as threadTitles from "../threadTitles.js";
 import type * as tigris from "../tigris.js";
 import type * as timelineEditing from "../timelineEditing.js";
 import type * as upload from "../upload.js";
+import type * as userGoals from "../userGoals.js";
 import type * as validators from "../validators.js";
 
 import type {
@@ -55,12 +57,14 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   nodes: typeof nodes;
   projects: typeof projects;
+  quests: typeof quests;
   staticAssets: typeof staticAssets;
   threadMetadata: typeof threadMetadata;
   threadTitles: typeof threadTitles;
   tigris: typeof tigris;
   timelineEditing: typeof timelineEditing;
   upload: typeof upload;
+  userGoals: typeof userGoals;
   validators: typeof validators;
 }>;
 declare const fullApiWithMounts: typeof fullApi;

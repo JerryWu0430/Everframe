@@ -50,12 +50,13 @@ export class TigrisStorage {
   async store(blob: Blob, options?: { type?: string; prefix?: string; filename?: string }): Promise<string> {
     const key = this.generateKey(options?.prefix, options?.filename);
     const arrayBuffer = await blob.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    // Convert ArrayBuffer to Uint8Array instead of using Buffer
+    const uint8Array = new Uint8Array(arrayBuffer);
 
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,
-      Body: buffer,
+      Body: uint8Array,
       ContentType: options?.type || blob.type || 'application/octet-stream',
     });
 

@@ -9,7 +9,7 @@ import { Attachment, UIMessage } from "ai";
 import { vAttachment } from "./validators";
 import { Doc, Id } from "./_generated/dataModel";
 import dedent from "dedent";
-import { createDraftScene, generateImageWithRunway, generateCharacterControlVideo, generateVideoWithHailuo, generateVoiceNarration, generateImageWithFlux, searchVoiceModels, applyCompositionFilter, placeAssetOnTimeline, modifyTimelineAsset, extractInterestingSegments, splitVideoAsset, removeBackground, ToolCtx, reorderTimelineAssets, linkNodes, unlinkNodes, unlinkAllFromNode, highlightNodes, updateNodePositions, createStickyNote } from "./agentTools";
+import { createDraftScene, generateImageWithRunway, generateCharacterControlVideo, generateVideoWithHailuo, generateVoiceNarration, generateImageWithFlux, searchVoiceModels, applyCompositionFilter, placeAssetOnTimeline, modifyTimelineAsset, extractInterestingSegments, splitVideoAsset, removeBackground, ToolCtx, reorderTimelineAssets, linkNodes, unlinkNodes, unlinkAllFromNode, highlightNodes, updateNodePositions, createStickyNote, viewGoals, createQuest, viewQuests, updateQuestProgress, generateDailyReport, generateVideoComposition } from "./agentTools";
 
 // Create a new thread
 export const createThread = mutation({
@@ -284,16 +284,24 @@ export const chat = httpAction(async (ctx, request) => {
 
     const systemPrompt = dedent`
         # Role
-        You are an assistant that helps users analyze their daily videos and help them achieve their goals
+        You are an assistant that helps users analyze their daily videos and help them achieve their goals through a productivity tracking system.
         
         # Instructions
         You have a canvas of users videos and other assets, you have skills to help users form patterns between their behaviors and their goals.
         You can make videos, edit videos, stitch videos, and more, these can be done for example to create a day in the life, a roast, a productivity review, a narration, anything creative you like.
         You can help the user manage the canvas with tools to rearrange the nodes, highlight nodes, create sticky notes, and more.
-        Use the tools to fulfill the user's request.
-
+        
+        ## Productivity Tracking
+        - Use viewGoals and viewQuests to understand user's current objectives
+        - When users upload daily footage, analyze it for quest-related activities
+        - Use updateQuestProgress to track progress based on video evidence
+        - Create new quests that are SMART (Specific, Measurable, Achievable, Relevant, Time-bound)
+        - Help users identify patterns between their daily activities and goal achievement
+        - Use generateDailyReport to create comprehensive daily productivity reports
+        - Daily reports analyze video footage, quest progress, and provide actionable insights
+        
         When creating videos, you should first plan the scene, confirm with the user, draft the scripts, generate the voices and then find timestamps of different videos to stitch them together.
-        You also have a productivity mode where you help users keep track of something they are tracking
+        You also have a productivity mode where you help users keep track of their daily habits and progress
         
         # Context
         You are given the following context:
@@ -343,6 +351,12 @@ export const chat = httpAction(async (ctx, request) => {
             highlightNodes: highlightNodes(toolProps),
             updateNodePositions: updateNodePositions(toolProps),
             createStickyNote: createStickyNote(toolProps),
+            viewGoals: viewGoals(toolProps),
+            createQuest: createQuest(toolProps),
+            viewQuests: viewQuests(toolProps),
+            updateQuestProgress: updateQuestProgress(toolProps),
+            generateDailyReport: generateDailyReport(toolProps),
+            generateVideoComposition: generateVideoComposition(toolProps),
         },
         toolCallStreaming: true,
         toolChoice: "auto",

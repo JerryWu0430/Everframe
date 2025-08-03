@@ -289,7 +289,7 @@ export function ChatOverlay() {
 
     return (
         <div className="h-dvh w-full flex">
-            {/* Left side - Editor (80%) */}
+            {/* Center - Editor */}
             <div className="flex-1 relative">
                 {/* Project Selector - stays in top left */}
                 <div className="absolute top-4 left-4 z-20">
@@ -345,8 +345,8 @@ export function ChatOverlay() {
                 />
             </div>
 
-            {/* Right side - Chat Panel (20%) */}
-            <div className="w-[20%] min-w-[300px] max-w-[400px] border-l border-zinc-800 bg-zinc-900/50 backdrop-blur-sm flex flex-col">
+            {/* Right side - Chat Panel */}
+            <div className="w-[300px] border-l border-zinc-800 bg-zinc-900/50 backdrop-blur-sm flex flex-col">
                 {/* Chat Header with Thread Selector */}
                 <div className="p-4 border-b border-zinc-800">
                     <div className="flex items-center gap-2">

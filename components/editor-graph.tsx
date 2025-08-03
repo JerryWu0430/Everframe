@@ -30,7 +30,8 @@ import { AssetLibrary } from './asset-library';
 import { useEditorState } from '../hooks/use-editor-state';
 import { useFileUpload } from '../hooks/use-file-upload';
 import { Button } from './ui/button';
-import { ChevronUp, ChevronDown, Upload, RefreshCw, Library, X } from 'lucide-react';
+import { ChevronUp, ChevronDown, Upload, RefreshCw, Library, X, Target } from 'lucide-react';
+import { GoalsQuestsPanel } from './goals-quests-panel';
 
 import '@xyflow/react/dist/style.css';
 import { Id } from '@/convex/_generated/dataModel';
@@ -51,6 +52,7 @@ function EditorGraphFlow({ threadId, projectId, onNodeSelect, highlightedNodes, 
     const [hoveredNode, setHoveredNode] = useState<string | null>(null);
     const [showUpload, setShowUpload] = useState(false);
     const [showAssetLibrary, setShowAssetLibrary] = useState(false);
+    const [showGoalsQuests, setShowGoalsQuests] = useState(false);
 
     // Asset details panel state
     const [assetDetailsPanel, setAssetDetailsPanel] = useState<{
@@ -175,7 +177,7 @@ function EditorGraphFlow({ threadId, projectId, onNodeSelect, highlightedNodes, 
                     type: 'stickyNote',
                     position: dbNode.position,
                     data: dbNode.data,
-                    className: highlightedNodes?.has(dbNode._id) ? 'highlighted' : '',
+                    // className: highlightedNodes?.has(dbNode._id) ? 'highlighted' : '',
                 });
             }
         });
@@ -500,6 +502,15 @@ function EditorGraphFlow({ threadId, projectId, onNodeSelect, highlightedNodes, 
                         <Button
                             size="sm"
                             variant="outline"
+                            onClick={() => setShowGoalsQuests(!showGoalsQuests)}
+                            className="bg-zinc-900/80 border-zinc-700 text-white"
+                        >
+                            <Target className="h-4 w-4" />
+                            Goals & Quests
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() => setShowAssetLibrary(!showAssetLibrary)}
                             className="bg-zinc-900/80 border-zinc-700 text-white"
                         >
@@ -598,6 +609,33 @@ function EditorGraphFlow({ threadId, projectId, onNodeSelect, highlightedNodes, 
                                 <div className="text-zinc-400 text-xs mt-1">This may take a moment</div>
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* Goals & Quests Panel */}
+            {showGoalsQuests && (
+                <div className="absolute left-4 top-1/2 transform -translate-y-1/2 z-50">
+                    <div className="bg-zinc-900/95 border border-zinc-700 rounded-lg shadow-xl h-[70vh] w-96">
+                        <div className="h-full flex flex-col">
+                            <div className="flex items-center justify-between p-4 border-b border-zinc-700">
+                                <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                                    <Target className="h-5 w-5" />
+                                    Goals & Quests
+                                </h3>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setShowGoalsQuests(false)}
+                                    className="h-6 w-6 p-0 hover:bg-zinc-800"
+                                >
+                                    <X className="h-4 w-4" />
+                                </Button>
+                            </div>
+                            <div className="flex-1 overflow-hidden">
+                                <GoalsQuestsPanel />
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
